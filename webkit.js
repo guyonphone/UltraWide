@@ -1,6 +1,83 @@
 (() => {
     "use strict";
 
+    /* V85: one runtime per document. Reinjection reuses the active runtime;
+       reload the document to activate updated script bytes. No native API is patched. */
+    const uw85RuntimeKey = "__uw85_AppRuntime";
+    if (window[uw85RuntimeKey]?.active) return;
+    function uw85InScope() {
+        return location.hostname === "store.steampowered.com" && /^\/app\/\d+(?:\/|$)/.test(location.pathname);
+    }
+    if (!uw85InScope()) return;
+    const uw85Runtime = (() => {
+        const timers = new Set(), frames = new Set(), observers = new Set();
+        const listeners = new AbortController();
+        const runtime = { active: true, cleanup: null, signal: listeners.signal };
+        const valid = () => {
+            if (!runtime.active) return false;
+            if (!uw85InScope()) { runtime.dispose(); return false; }
+            return true;
+        };
+        runtime.timeout = (callback, delay) => {
+            if (!runtime.active) return 0;
+            const id = window.setTimeout(() => {
+                timers.delete(id);
+                if (valid()) callback();
+            }, delay);
+            timers.add(id);
+            return id;
+        };
+        runtime.clearTimeout = id => { timers.delete(id); window.clearTimeout(id); };
+        runtime.frame = callback => {
+            if (!runtime.active) return 0;
+            const id = window.requestAnimationFrame(time => {
+                frames.delete(id);
+                if (valid()) callback(time);
+            });
+            frames.add(id);
+            return id;
+        };
+        runtime.cancelFrame = id => { frames.delete(id); window.cancelAnimationFrame(id); };
+        runtime.on = (target, type, callback, options) => {
+            const opts = typeof options === "boolean" ? { capture: options } : (options || {});
+            target.addEventListener(type, event => {
+                if (valid()) callback(event);
+            }, { ...opts, signal: listeners.signal });
+        };
+        runtime.observe = (Type, callback, options) => {
+            const observer = new Type((...args) => { if (valid()) callback(...args); }, options);
+            const observe = observer.observe.bind(observer);
+            const disconnect = observer.disconnect.bind(observer);
+            observer.observe = (...args) => {
+                if (!runtime.active) return;
+                observers.add(observer);
+                return observe(...args);
+            };
+            observer.disconnect = () => { observers.delete(observer); disconnect(); };
+            return observer;
+        };
+        runtime.dispose = () => {
+            if (!runtime.active) return;
+            runtime.active = false;
+            listeners.abort();
+            for (const id of timers) window.clearTimeout(id);
+            for (const id of frames) window.cancelAnimationFrame(id);
+            for (const observer of observers) observer.disconnect();
+            timers.clear(); frames.clear(); observers.clear();
+            const cleanup = runtime.cleanup;
+            runtime.cleanup = null;
+            cleanup?.();
+        };
+        // A bfcache page is suspended, not destroyed; keep its runtime for pageshow.
+        window.addEventListener("pagehide", event => {
+            if (!event.persisted) runtime.dispose();
+        }, { signal: listeners.signal });
+        return runtime;
+    })();
+    window[uw85RuntimeKey] = uw85Runtime;
+
+
+
     /* ---------------------------------------------------------------------
        HARD APP-PAGE SCOPE GUARD
 
@@ -133,6 +210,13 @@
     let reviewFilterSignature = "";
     let reviewLoading = false;
     let reviewExhausted = false;
+    let uw85ReviewGeneration = 0;
+    let uw85ReviewController = null;
+    function uw85CancelReviews() {
+        uw85ReviewGeneration++;
+        uw85ReviewController?.abort();
+        uw85ReviewController = null;
+    }
     const seenReviewCursors = new Set();
     const seenRecommendationIds = new Set();
 
@@ -195,6 +279,7 @@
     }
 
     function restoreEverything() {
+        uw85CancelReviews();
         const els = Array.from(moved.keys()).reverse();
 
         for (const el of els) {
@@ -2033,6 +2118,7 @@
     }
 
     function resetReviewContinuation(extra, button, status, signature) {
+        uw85CancelReviews();
         extra?.replaceChildren();
 
         reviewCursor = "*";
@@ -2086,6 +2172,56 @@
         }
     }
 
+    /* V85: build only allowlisted elements. Review text never becomes HTML,
+       URLs, attributes, or executable markup. Unclosed spoilers stay hidden. */
+    function uw85RenderReview(value) {
+        const fragment = document.createDocumentFragment();
+        const stack = [{ node: fragment, tag: "" }];
+        const tags = { b: "strong", i: "em", u: "u", strike: "s", quote: "blockquote",
+            code: "pre", pre: "pre", h1: "h3", h2: "h4", h3: "h5",
+            list: "ul", olist: "ol" };
+        const tokens = String(value || "").split(/(\[\/?[a-z0-9_*]+(?:=[^\]]*)?\])/gi);
+        for (const token of tokens) {
+            const parent = () => stack[stack.length - 1].node;
+            const match = token.match(/^\[(\/)?([a-z0-9_*]+)(?:=[^\]]*)?\]$/i);
+            if (!match) { parent().appendChild(document.createTextNode(token)); continue; }
+            const closing = !!match[1], tag = match[2].toLowerCase();
+            if (closing) {
+                for (let i = stack.length - 1; i > 0; i--) {
+                    if (stack[i].tag === tag) { stack.length = i; break; }
+                    if (stack[i].tag === "spoiler") break;
+                }
+                continue;
+            }
+            if (stack.length >= 64) {
+                parent().appendChild(document.createTextNode(token));
+                continue;
+            }
+            if (tag === "spoiler") {
+                const details = document.createElement("details");
+                details.className = "uw85-spoiler";
+                const summary = document.createElement("summary");
+                summary.textContent = "Reveal spoiler";
+                details.appendChild(summary);
+                parent().appendChild(details);
+                const body = document.createElement("div");
+                details.appendChild(body);
+                stack.push({node: body, tag});
+            } else if (tag === "*") {
+                if (stack[stack.length - 1].tag === "*") stack.pop();
+                const li = document.createElement("li");
+                parent().appendChild(li);
+                stack.push({ node: li, tag });
+            } else if (tags[tag]) {
+                const el = document.createElement(tags[tag]);
+                parent().appendChild(el);
+                stack.push({node: el, tag});
+            }
+            // Unsupported URL/image/table wrappers are omitted; their text remains.
+        }
+        return fragment;
+    }
+
     function buildReviewCard(review) {
         const card = document.createElement("article");
         card.className = "uw-extra-review-card";
@@ -2122,7 +2258,7 @@
 
         const body = document.createElement("div");
         body.className = "uw-review-body";
-        body.textContent = review?.review || "";
+        body.appendChild(uw85RenderReview(review?.review));
 
         const foot = document.createElement("div");
         foot.className = "uw-review-foot";
@@ -2145,8 +2281,6 @@
       JavaScript/CSS is loaded and no user data is sent to a third party.
     */
     async function loadMoreReviews(root, viewport, sentinel) {
-        if (reviewLoading || reviewExhausted) return;
-
         const state = getReviewState(root);
         if (!state.appid) return;
 
@@ -2157,6 +2291,13 @@
             resetReviewContinuation(extra, button, status, signature);
         }
 
+        if (reviewLoading || reviewExhausted) return;
+        const generation = uw85ReviewGeneration;
+        const controller = new AbortController();
+        uw85ReviewController = controller;
+        const current = () => generation === uw85ReviewGeneration &&
+            !controller.signal.aborted && root.isConnected && viewport.isConnected &&
+            isUltraWideAppPage() && reviewStateSignature(getReviewState(root)) === signature;
         reviewLoading = true;
         button.disabled = true;
         button.textContent = "Loading Reviews…";
@@ -2175,7 +2316,6 @@
                     reviewExhausted = true;
                     break;
                 }
-                seenReviewCursors.add(cursor);
 
                 const params = new URLSearchParams({
                     json: "1",
@@ -2191,6 +2331,7 @@
                 const response = await fetch(
                     `/appreviews/${encodeURIComponent(state.appid)}?${params.toString()}`,
                     {
+                        signal: controller.signal,
                         method: "GET",
                         credentials: "same-origin",
                         headers: { "Accept": "application/json" }
@@ -2202,7 +2343,12 @@
                 }
 
                 const data = await response.json();
-                const reviews = Array.isArray(data?.reviews) ? data.reviews : [];
+                if (!current()) return;
+                if (data?.success !== 1 || !Array.isArray(data.reviews)) {
+                    throw new Error("Steam returned an invalid reviews response");
+                }
+                seenReviewCursors.add(cursor);
+                const reviews = data.reviews;
                 const nextCursor = String(data?.cursor || "");
                 reviewCursor = nextCursor;
 
@@ -2241,12 +2387,16 @@
                     : "No new reviews in that batch; try again for the next batch.";
             }
         } catch (error) {
+            if (!current()) return;
             console.warn("[Ultrawide] Review continuation failed", error);
             button.disabled = false;
             button.textContent = "See More Reviews";
             status.textContent = "Could not load more reviews. Click to try again.";
         } finally {
-            reviewLoading = false;
+            if (generation === uw85ReviewGeneration) {
+                reviewLoading = false;
+                uw85ReviewController = null;
+            }
         }
     }
 
@@ -2287,7 +2437,7 @@
 
         if (!button.dataset.uwBound) {
             button.dataset.uwBound = "1";
-            button.addEventListener("click", () => {
+            uw85Runtime.on(button, "click", () => {
                 const currentRoot = findReviewRoot() || root;
                 loadMoreReviews(currentRoot, viewport, sentinel);
             });
@@ -2336,12 +2486,12 @@
         reviewLoadViewport = viewport;
         reviewLoadSentinel = sentinel;
 
-        viewport.addEventListener(
+        uw85Runtime.on(viewport, 
             "scroll",
             () => {
                 if (reviewScrollRAF) return;
 
-                reviewScrollRAF = requestAnimationFrame(() => {
+                reviewScrollRAF = uw85Runtime.frame(() => {
                     reviewScrollRAF = 0;
                     if (!viewport.isConnected) return;
 
@@ -2366,7 +2516,7 @@
         if ("IntersectionObserver" in window && sentinel) {
             reviewLoadObserver?.disconnect();
 
-            reviewLoadObserver = new IntersectionObserver(
+            reviewLoadObserver = uw85Runtime.observe(IntersectionObserver, 
                 entries => {
                     if (!entries.some(entry => entry.isIntersecting)) return;
 
@@ -2464,13 +2614,13 @@
     */
     function scheduleReviewGraphToggleSettling(root, viewport) {
         for (const timer of reviewGraphToggleTimers) {
-            clearTimeout(timer);
+            uw85Runtime.clearTimeout(timer);
         }
         reviewGraphToggleTimers = [];
 
         for (const delay of [0, 80, 180, 360]) {
             reviewGraphToggleTimers.push(
-                window.setTimeout(() => {
+                uw85Runtime.timeout(() => {
                     if (
                         !root?.isConnected ||
                         !viewport?.isConnected ||
@@ -2493,7 +2643,9 @@
         reviewObserver?.disconnect();
         reviewObservedRoot = root;
 
-        reviewObserver = new MutationObserver(mutations => {
+        let pendingMutations = [];
+        let pendingFrame = 0;
+        reviewObserver = uw85Runtime.observe(MutationObserver, mutations => {
             /*
               Ignore our own pin-offset writes. In V79 those writes were fed
               straight back into this observer, creating a several-hundred-Hz
@@ -2519,7 +2671,14 @@
 
             if (!meaningfulMutations.length) return;
 
-            const graphBranchClassChanged = meaningfulMutations.some(
+            for (const mutation of meaningfulMutations) pendingMutations.push(mutation);
+            if (pendingFrame) return;
+            pendingFrame = uw85Runtime.frame(() => {
+                pendingFrame = 0;
+                const meaningfulMutations = pendingMutations;
+                pendingMutations = [];
+                if (reviewObservedRoot !== root || !root.isConnected || !viewport.isConnected) return;
+                const graphBranchClassChanged = meaningfulMutations.some(
                 mutation =>
                     mutation.type === "attributes" &&
                     mutation.attributeName === "class" &&
@@ -2527,7 +2686,6 @@
                     knownReviewGraphBranches.has(mutation.target)
             );
 
-            requestAnimationFrame(() => {
                 const currentRoot = findReviewRoot() || root;
                 const sentinel = document.getElementById("uw-review-sentinel");
 
@@ -2595,7 +2753,7 @@
         reviewGraphSettlingRoots.add(root);
 
         for (const delay of [120, 350, 800, 1600, 3000]) {
-            window.setTimeout(() => {
+            uw85Runtime.timeout(() => {
                 if (
                     !root.isConnected ||
                     !viewport.isConnected ||
@@ -2642,7 +2800,7 @@
         scheduleReviewGraphSettling(reviewRoot, viewport);
 
         /* A short first native batch gets one initial chance to fill the pane. */
-        requestAnimationFrame(() => {
+        uw85Runtime.frame(() => {
             if (!viewport.isConnected) return;
             if (viewport.scrollHeight <= viewport.clientHeight + 900) {
                 wakeNativeReviewLoader(viewport, reviewRoot);
@@ -2771,7 +2929,7 @@
 
     function removeAppLoadingNotice() {
         if (appLoadingNoticeTimer) {
-            clearTimeout(appLoadingNoticeTimer);
+            uw85Runtime.clearTimeout(appLoadingNoticeTimer);
             appLoadingNoticeTimer = 0;
         }
 
@@ -2836,7 +2994,7 @@
     function scheduleAppLoadingNotice() {
         if (appLoadingNoticeTimer || appLoadingNotice) return;
 
-        appLoadingNoticeTimer = window.setTimeout(() => {
+        appLoadingNoticeTimer = uw85Runtime.timeout(() => {
             appLoadingNoticeTimer = 0;
 
             if (!document.querySelector("#game_highlights")) {
@@ -3075,7 +3233,7 @@
         */
         if (!isUltraWideAppPage()) {
             if (raf) {
-                cancelAnimationFrame(raf);
+                uw85Runtime.cancelFrame(raf);
                 raf = 0;
             }
 
@@ -3094,7 +3252,7 @@
             return;
         }
         if (raf) return;
-        raf = requestAnimationFrame(uw84ApplyObserved);
+        raf = uw85Runtime.frame(uw84ApplyObserved);
     }
 
     function uw84FinishResize() {
@@ -3120,9 +3278,9 @@
         }
     }
 
-    window.addEventListener("resize", () => {
-        clearTimeout(uw84ResizeTimer);
-        uw84ResizeTimer = window.setTimeout(uw84FinishResize, 180);
+    uw85Runtime.on(window, "resize", () => {
+        uw85Runtime.clearTimeout(uw84ResizeTimer);
+        uw84ResizeTimer = uw85Runtime.timeout(uw84FinishResize, 180);
     }, { passive: true });
 
     function start() {
@@ -3132,7 +3290,7 @@
 
         if (!observer) {
             observer =
-                new MutationObserver(() => schedule());
+                uw85Runtime.observe(MutationObserver, () => schedule());
 
             observer.observe(
                 document.documentElement,
@@ -3155,8 +3313,13 @@
         scheduleAppLoadingNotice();
     }
 
+    uw85Runtime.cleanup = () => {
+        removeAppLoadingNotice();
+        restoreEverything();
+    };
+
     if (document.readyState === "loading") {
-        document.addEventListener(
+        uw85Runtime.on(document, 
             "DOMContentLoaded",
             start,
             { once: true }

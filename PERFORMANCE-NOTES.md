@@ -1,55 +1,67 @@
-# UltraWide 84 performance revision
+# UltraWide 85 — installation and validation
 
 ## Install
 
-Back up your current UltraWide theme folder. Copy `home.js`, `webkit.js`, and
-`skin.json` from this package into that folder, replacing the existing files.
-`CHANGELOG.md` documents the changes. Reload the theme or restart Steam to unload
-the old JavaScript listeners. The CSS is included unchanged. The package uses the
-canonical filenames referenced by skin.json, without the upload suffix `(2)`.
-Keep your existing assets/screenshots folder; those images were not supplied.
+Back up your current UltraWide folder. Replace these five files from this package:
+`home.js`, `home.css`, `webkit.js`, `webkit.css`, and `skin.json`.
+Restart Steam fully so the previous version's listeners are unloaded. Retain your
+existing assets/screenshots folder; screenshots were not included in the supplied
+files. CHANGELOG.md documents both performance revisions.
 
-## What caused unnecessary work
+Version 85 fixes review pagination/retry failures and stale filter responses,
+adds safe formatted reviews and keyboard-operable collapsed spoilers, coalesces
+review geometry updates, and avoids remeasuring a feed whose actual width and
+columns have not changed. The three-lane design and 4800 px homepage cap remain.
 
-The homepage resize listener scheduled scans, deep sweeps, fitting, waterfall
-reflow, feed marking, and a separate uncancelled full-feed measurement timer for
-every event. Existing throttles did not eliminate that accumulated work.
-The app-page resize listener scheduled its complete section-routing routine.
-Module fitting also interleaved style changes and geometry reads per module,
-which can repeatedly force browser layout. The broad app observer could schedule
-extra passes in response to the theme's own synchronous DOM moves.
+## Runtime behavior and limits
 
-## Behavior now
+JavaScript resize work settles 180 ms after the final resize event; CSS continues
+responding during dragging. A very long feed still has native browser layout cost.
+The runtime guards against duplicate v85 injection, and owns cancellation of its
+timers, animation frames, listeners, observers, and pending review requests.
+Reinjection into an already active document is deliberately a no-op. Reload the
+Store document or restart Steam to activate changed JavaScript bytes.
+A runtime stops when a callback detects that its document has left its URL scope.
+App teardown restores moved app modules. This change does not add a complete
+homepage DOM rollback for a hypothetical same-document router: if Steam reuses
+an already-modified document across routes, a full Store reload may be necessary.
+Normal document navigation discards the old DOM. Browser-cached suspended pages
+retain their runtime so back/forward restoration can resume normally.
 
-CSS responds while dragging; JavaScript fitting and app column sizing settle
-180 ms after the last resize event. There can be temporary gaps or stale scaling
-while dragging. Homepage modules retain their lane assignments. Width changes
-still remeasure feed cards once per settled resize; a very long feed still has
-real browser layout cost. CSS painting, Steam's own scripts, and the existing
-startup discovery work are not eliminated by this patch.
+Review formatting supports common headings, emphasis, quotes, code, lists, and
+spoilers. External review links/images are not activated; their text is preserved.
+Spoilers use native details/summary, which supports keyboard activation. Formatting
+is shared between the independently injected scripts and tested for consistency.
 
-The app's 2200 px activation boundary still triggers full restoration or setup.
-Height changes still update app media sizing. Native mutations received during
-an app resize request a structural pass when the resize ends. Pinned review
-header geometry is refreshed after sizing changes.
+## Local verification
 
-## Validation
+From this folder run:
 
-Run `node tests/performance.test.cjs` from this folder.
-Checks cover 100-event resize bursts, a single settling timer, height-only
-resizing, crossing the app breakpoint in both directions, retaining native
-changes during resizing, fitting dimensions, protected-module cleanup, and
-observer disconnect/reconnect ordering. Both JavaScript files pass `node --check`.
-The geometry test instruments mock reads/writes to confirm batching; it is not
-a browser benchmark. No live Steam session or measured speedup was available.
+```
+node --check home.js
+node --check webkit.js
+node tests/performance.test.cjs
+node tests/review.test.cjs
+node tests/runtime-and-rendering.test.cjs
+```
+
+All checks passed during preparation. The tests use deterministic mock DOM,
+network, and scheduling objects; they are not browser benchmarks. They cover:
+resize bursts and breakpoints; fixed-canvas geometry and partial measurement
+invalidation; batched fitting; network/API retries; out-of-order filter responses;
+request cancellation; detached views; homepage pagination; safe review formatting;
+spoiler structure; runtime disposal/reinjection; bfcache preservation; and observer
+coalescing. No live Steam or real-browser visual verification was available.
 
 ## Check in Steam
 
-- On the homepage, resize through 1900 and 3000 px and maximize again. Check for
-  overlaps after settling, including at the end of a long recommendation feed.
-- On a game page, resize across 2200 px in both directions. Check the trailer,
-  purchase column, reviews, and pinned review graph after resizing stops.
-- Load more recommendations/reviews, toggle the review graph, and navigate
-  between the homepage and several games.
-- Compare the same drag on the same loaded page before and after the patch.
-  Restore the backed-up files and restart Steam if you encounter a regression.
+1. Resize the homepage across 1900 and 3000 px, then maximize. Check for overlaps
+   after settling and check the bottom of a long recommendation feed.
+2. On a game page, cross 2200 px both ways. Check the trailer, purchase column,
+   review viewport, and pinned graph.
+3. Load more reviews, change filters during loading, and retry a failed request.
+4. Open a formatted review, reveal/collapse a spoiler, and operate its disclosure
+   with the keyboard. Confirm the graph toggle and normal Steam links still work.
+5. Navigate between the homepage and multiple games, including back/forward.
+
+Restore the backed-up five files and restart Steam if a regression appears.

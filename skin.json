@@ -2,7 +2,7 @@
   "name": "UltraWide",
   "author": "guyonphone",
   "description": "An ultrawide-focused Steam Store redesign with a three-lane homepage, expanded app pages, deterministic purchase placement, a React-safe in-page customer review browser with pinned controls, mouse gutters, natural page scroll chaining, paint-safe toggleable review graphs, strict app/home runtime isolation, and early cold-start loading feedback.",
-  "version": "84.0.0",
+  "version": "85.0.0",
   "header_image": "https://raw.githubusercontent.com/guyonphone/UltraWide/main/assets/screenshots/homepage.png",
   "splash_image": "https://raw.githubusercontent.com/guyonphone/UltraWide/main/assets/screenshots/app-page.png",
   "github": {

@@ -1,6 +1,83 @@
 (() => {
     "use strict";
 
+    /* V85: one runtime per document. Reinjection reuses the active runtime;
+       reload the document to activate updated script bytes. No native API is patched. */
+    const uw85RuntimeKey = "__uw85_HomeRuntime";
+    if (window[uw85RuntimeKey]?.active) return;
+    function uw85InScope() {
+        return location.hostname === "store.steampowered.com" && location.pathname === "/";
+    }
+    if (!uw85InScope()) return;
+    const uw85Runtime = (() => {
+        const timers = new Set(), frames = new Set(), observers = new Set();
+        const listeners = new AbortController();
+        const runtime = { active: true, cleanup: null, signal: listeners.signal };
+        const valid = () => {
+            if (!runtime.active) return false;
+            if (!uw85InScope()) { runtime.dispose(); return false; }
+            return true;
+        };
+        runtime.timeout = (callback, delay) => {
+            if (!runtime.active) return 0;
+            const id = window.setTimeout(() => {
+                timers.delete(id);
+                if (valid()) callback();
+            }, delay);
+            timers.add(id);
+            return id;
+        };
+        runtime.clearTimeout = id => { timers.delete(id); window.clearTimeout(id); };
+        runtime.frame = callback => {
+            if (!runtime.active) return 0;
+            const id = window.requestAnimationFrame(time => {
+                frames.delete(id);
+                if (valid()) callback(time);
+            });
+            frames.add(id);
+            return id;
+        };
+        runtime.cancelFrame = id => { frames.delete(id); window.cancelAnimationFrame(id); };
+        runtime.on = (target, type, callback, options) => {
+            const opts = typeof options === "boolean" ? { capture: options } : (options || {});
+            target.addEventListener(type, event => {
+                if (valid()) callback(event);
+            }, { ...opts, signal: listeners.signal });
+        };
+        runtime.observe = (Type, callback, options) => {
+            const observer = new Type((...args) => { if (valid()) callback(...args); }, options);
+            const observe = observer.observe.bind(observer);
+            const disconnect = observer.disconnect.bind(observer);
+            observer.observe = (...args) => {
+                if (!runtime.active) return;
+                observers.add(observer);
+                return observe(...args);
+            };
+            observer.disconnect = () => { observers.delete(observer); disconnect(); };
+            return observer;
+        };
+        runtime.dispose = () => {
+            if (!runtime.active) return;
+            runtime.active = false;
+            listeners.abort();
+            for (const id of timers) window.clearTimeout(id);
+            for (const id of frames) window.cancelAnimationFrame(id);
+            for (const observer of observers) observer.disconnect();
+            timers.clear(); frames.clear(); observers.clear();
+            const cleanup = runtime.cleanup;
+            runtime.cleanup = null;
+            cleanup?.();
+        };
+        // A bfcache page is suspended, not destroyed; keep its runtime for pageshow.
+        window.addEventListener("pagehide", event => {
+            if (!event.persisted) runtime.dispose();
+        }, { signal: listeners.signal });
+        return runtime;
+    })();
+    window[uw85RuntimeKey] = uw85Runtime;
+
+
+
     /* =====================================================================
        ULTRAWIDE — MAIN STEAM STORE HOMEPAGE
        =====================================================================
@@ -66,7 +143,7 @@
 
     function uw79RemoveBootNotice() {
         if (uw79BootNoticeTimer) {
-            clearTimeout(uw79BootNoticeTimer);
+            uw85Runtime.clearTimeout(uw79BootNoticeTimer);
             uw79BootNoticeTimer = 0;
         }
 
@@ -121,7 +198,7 @@
     function uw79ScheduleBootNotice() {
         if (uw79BootNoticeTimer || uw79BootNotice) return;
 
-        uw79BootNoticeTimer = window.setTimeout(() => {
+        uw79BootNoticeTimer = uw85Runtime.timeout(() => {
             uw79BootNoticeTimer = 0;
             uw79ShowBootNotice();
         }, 350);
@@ -1516,7 +1593,7 @@
         uw46DeepProbeScheduled = true;
 
         const run = () => {
-            window.setTimeout(
+            uw85Runtime.timeout(
                 uw46DeepProbe,
                 0
             );
@@ -1531,7 +1608,7 @@
                 { timeout: 7000 }
             );
         } else {
-            window.setTimeout(
+            uw85Runtime.timeout(
                 run,
                 6000
             );
@@ -1722,7 +1799,7 @@
         }
 
         uw46TailRAF =
-            requestAnimationFrame(
+            uw85Runtime.frame(
                 uw46VisualTailRescue
             );
     }
@@ -2975,6 +3052,13 @@
 
 
 
+    const uw85FeedGeometry = new WeakMap();
+    function uw85GeometryKey(content) {
+        const style = getComputedStyle(content);
+        return [content.clientWidth, style.gridTemplateColumns, style.gridAutoRows,
+            style.rowGap, style.columnGap].join("|");
+    }
+
     function uw58GridMetrics(host) {
         const content =
             host?.querySelector?.(":scope > #content_more") ||
@@ -3025,10 +3109,10 @@
 
         if (!dirty.size || uw58MasonryTimer.get(host)) return;
 
-        const timer = window.setTimeout(() => {
+        const timer = uw85Runtime.timeout(() => {
             uw58MasonryTimer.delete(host);
 
-            requestAnimationFrame(() => {
+            uw85Runtime.frame(() => {
                 uw58FlushMasonry(host);
             });
         }, Math.max(0, delay));
@@ -3059,6 +3143,15 @@
         dirty.clear();
 
         if (!cards.length) return;
+        const geometryKey = uw85GeometryKey(content);
+        if (uw85FeedGeometry.get(content) !== geometryKey) {
+            // An image-load batch may measure only one card at the new width.
+            // Do not mark the entire feed current until every marked card was measured.
+            const measured = new Set(cards);
+            const complete = Array.from(content.children).every(card =>
+                !card.matches(".uw57-native-feed-card, .uw57-native-feed-structural") || measured.has(card));
+            if (complete) uw85FeedGeometry.set(content, geometryKey);
+        }
 
         /*
           READ PHASE: collect every changed card's intrinsic rendered height.
@@ -3105,7 +3198,7 @@
           cheap and keeps it below the feed.
         */
         if (changed) {
-            requestAnimationFrame(() => {
+            uw85Runtime.frame(() => {
                 uw57PositionFooterAfterFeed(host);
             });
         }
@@ -3124,7 +3217,7 @@
           One capture listener per feed, not one observer/listener per card.
           Native image load events do not bubble, but capture sees them.
         */
-        content.addEventListener(
+        uw85Runtime.on(content, 
             "load",
             event => {
                 const target = event.target;
@@ -3170,7 +3263,7 @@
           One quiet settling pass catches late text/layout changes. Image loads
           are handled independently by the single capture listener.
         */
-        window.setTimeout(() => {
+        uw85Runtime.timeout(() => {
             uw58QueueMasonryCards(
                 host,
                 newlySeen.filter(card => card.isConnected),
@@ -3220,12 +3313,12 @@
           Coalesce an entire Steam append burst into one cheap marker pass.
           Browser Grid handles the actual reflow.
         */
-        uw56FeedLayoutTimer = window.setTimeout(() => {
+        uw56FeedLayoutTimer = uw85Runtime.timeout(() => {
             uw56FeedLayoutTimer = 0;
             const pending = Array.from(uw56PendingFeedHosts);
             uw56PendingFeedHosts.clear();
 
-            requestAnimationFrame(() => {
+            uw85Runtime.frame(() => {
                 for (const h of pending) uw56LayoutNativeFeedHost(h);
             });
         }, Math.max(60, delay));
@@ -4564,7 +4657,7 @@
 
     function scheduleReflow() {
         if (uw30ReflowTimer) {
-            clearTimeout(
+            uw85Runtime.clearTimeout(
                 uw30ReflowTimer
             );
         }
@@ -4574,7 +4667,7 @@
           layout pass. This prevents the "everything keeps moving" feeling.
         */
         uw30ReflowTimer =
-            window.setTimeout(
+            uw85Runtime.timeout(
                 () => {
                     uw30ReflowTimer = 0;
 
@@ -4583,7 +4676,7 @@
                       new Steam batch arrived. ResizeObserver already tracks the
                       changed modules. Reflow only the lane slots themselves.
                     */
-                    requestAnimationFrame(
+                    uw85Runtime.frame(
                         reflowWaterfall
                     );
                 },
@@ -4730,7 +4823,7 @@
             if (module) dirtyFitModules.add(module);
         }
         if (uw84ResizeTimer || dirtyFitRAF || !dirtyFitModules.size) return;
-        dirtyFitRAF = requestAnimationFrame(fitDirtyModules);
+        dirtyFitRAF = uw85Runtime.frame(fitDirtyModules);
     }
 
     function fitAllModules() {
@@ -4741,7 +4834,7 @@
 
     function scheduleFitAll() {
         if (fitRAF) return;
-        fitRAF = requestAnimationFrame(fitAllModules);
+        fitRAF = uw85Runtime.frame(fitAllModules);
     }
 
     function uw51StructuralFeedHost(el) {
@@ -5015,7 +5108,7 @@
           frame or once per image resize. Debounce it and let image/layout
           activity settle first.
         */
-        uw51RescueRAF = window.setTimeout(() => {
+        uw51RescueRAF = uw85Runtime.timeout(() => {
             uw51RescueRAF = 0;
 
             const run = () =>
@@ -5024,7 +5117,7 @@
             if (typeof requestIdleCallback === "function") {
                 requestIdleCallback(run, { timeout: 500 });
             } else {
-                requestAnimationFrame(run);
+                uw85Runtime.frame(run);
             }
         }, 900);
     }
@@ -6013,10 +6106,10 @@
         const elapsed = performance.now() - lastDeepSweepAt;
         const delay = Math.max(0, 520 - elapsed);
 
-        sweepRAF = window.setTimeout(() => {
+        sweepRAF = uw85Runtime.timeout(() => {
             sweepRAF = 0;
             lastDeepSweepAt = performance.now();
-            requestAnimationFrame(deepSweep);
+            uw85Runtime.frame(deepSweep);
         }, delay);
     }
 
@@ -6036,7 +6129,7 @@
           cannot overlap the module below it or the neighboring lane.
         */
         resizeObserver =
-            new ResizeObserver(
+            uw85Runtime.observe(ResizeObserver, 
                 entries => {
                     if (
                         fitting ||
@@ -6155,7 +6248,7 @@
         uw71BootReleased = true;
 
         if (uw71BootTimer) {
-            clearTimeout(uw71BootTimer);
+            uw85Runtime.clearTimeout(uw71BootTimer);
             uw71BootTimer = 0;
         }
 
@@ -6166,7 +6259,7 @@
         */
         scheduleScan();
 
-        window.setTimeout(() => {
+        uw85Runtime.timeout(() => {
             uw46ScheduleDeepProbe();
             uw51ScheduleAggregateRescue();
             scheduleDeepSweep();
@@ -6177,15 +6270,15 @@
     function uw71ScheduleBootCheck(delay = 40) {
         if (uw71BootReleased || uw71BootTimer) return;
 
-        uw71BootTimer = window.setTimeout(() => {
+        uw71BootTimer = uw85Runtime.timeout(() => {
             uw71BootTimer = 0;
 
             /*
               Two RAFs guarantee at least one native rendering opportunity
               before UltraWide considers taking over the page.
             */
-            requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
+            uw85Runtime.frame(() => {
+                uw85Runtime.frame(() => {
                     if (uw71NativeHomeLooksReady()) {
                         uw71ReleaseBoot();
                         return;
@@ -6499,9 +6592,9 @@
 
         if (!queued || uw59PreFeedTimer) return queued;
 
-        uw59PreFeedTimer = window.setTimeout(() => {
+        uw59PreFeedTimer = uw85Runtime.timeout(() => {
             uw59PreFeedTimer = 0;
-            requestAnimationFrame(uw59FlushPreFeedRoots);
+            uw85Runtime.frame(uw59FlushPreFeedRoots);
         }, 120);
 
         return queued;
@@ -6510,9 +6603,9 @@
     function uw59FlushPreFeedRoots() {
         if (applying || sweeping || reflowing || window.innerWidth < 1500) {
             if (!uw59PreFeedTimer && uw59PreFeedPending.size) {
-                uw59PreFeedTimer = window.setTimeout(() => {
+                uw59PreFeedTimer = uw85Runtime.timeout(() => {
                     uw59PreFeedTimer = 0;
-                    requestAnimationFrame(uw59FlushPreFeedRoots);
+                    uw85Runtime.frame(uw59FlushPreFeedRoots);
                 }, 120);
             }
             return;
@@ -6592,10 +6685,10 @@
         const elapsed = performance.now() - lastScanAt;
         const delay = Math.max(0, 140 - elapsed);
 
-        scanRAF = window.setTimeout(() => {
+        scanRAF = uw85Runtime.timeout(() => {
             scanRAF = 0;
             lastScanAt = performance.now();
-            requestAnimationFrame(apply);
+            uw85Runtime.frame(apply);
         }, delay);
     }
 
@@ -7052,7 +7145,8 @@
         const response = await fetch(
             `/appreviews/${encodeURIComponent(appid)}?${params.toString()}`,
             {
-                credentials: "include",
+                signal: uw85Runtime.signal,
+                credentials: "same-origin",
                 cache: "no-store"
             }
         );
@@ -7062,6 +7156,7 @@
         }
 
         const data = await response.json();
+        if (!uw85Runtime.active || !uw85InScope()) throw new Error("Review request cancelled");
         if (!data || data.success !== 1 || !Array.isArray(data.reviews)) {
             throw new Error("Steam returned an invalid reviews response");
         }
@@ -7174,7 +7269,6 @@
                     break;
                 }
 
-                state.cursors.add(cursor);
 
                 const data = await uw64FetchReviewPage(
                     appid,
@@ -7183,6 +7277,7 @@
                     strategy.dayRange || null
                 );
 
+                state.cursors.add(cursor);
                 state.pages += 1;
                 uw64MergeReviews(cache, data.reviews);
 
@@ -7194,6 +7289,12 @@
                         recommendationid
                     )
                 );
+                const next = String(data.cursor || "");
+                if (!next || next === cursor || data.reviews.length === 0 || strategy.filter === "all") {
+                    state.exhausted = true;
+                } else {
+                    state.cursor = next;
+                }
                 if (found) return found;
 
                 if (strategy.filter === "all") {
@@ -7201,12 +7302,6 @@
                     break;
                 }
 
-                const next = String(data.cursor || "");
-                if (!next || next === cursor || data.reviews.length === 0) {
-                    state.exhausted = true;
-                } else {
-                    state.cursor = next;
-                }
             }
         }
 
@@ -7220,55 +7315,54 @@
         ) || null;
     }
 
-    function uw64EscapeHtml(value) {
-        return String(value || "")
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#39;");
-    }
-
-    function uw64RenderReviewMarkup(value) {
-        let html = uw64EscapeHtml(value || "");
-
-        /* Steam reviews use BBCode rather than HTML. Render the common
-           formatting subset after escaping the user's text, then strip any
-           unknown tags so markup never appears as raw [h1]/[b]/etc. */
-        const pairs = [
-            ["h1", '<div class="uw64-bb-heading uw64-bb-h1">', "</div>"],
-            ["h2", '<div class="uw64-bb-heading uw64-bb-h2">', "</div>"],
-            ["h3", '<div class="uw64-bb-heading uw64-bb-h3">', "</div>"],
-            ["b", "<strong>", "</strong>"],
-            ["i", "<em>", "</em>"],
-            ["u", '<span class="uw64-bb-underline">', "</span>"],
-            ["strike", "<s>", "</s>"],
-            ["quote", '<blockquote class="uw64-bb-quote">', "</blockquote>"],
-            ["code", '<pre class="uw64-bb-code">', "</pre>"],
-            ["pre", '<pre class="uw64-bb-code">', "</pre>"],
-            ["spoiler", '<span class="uw64-bb-spoiler">', "</span>"]
-        ];
-
-        for (const [tag, open, close] of pairs) {
-            html = html
-                .replace(new RegExp(`\\[${tag}\\]`, "gi"), open)
-                .replace(new RegExp(`\\[\\/${tag}\\]`, "gi"), close);
+    /* V85: build only allowlisted elements. Review text never becomes HTML,
+       URLs, attributes, or executable markup. Unclosed spoilers stay hidden. */
+    function uw85RenderReview(value) {
+        const fragment = document.createDocumentFragment();
+        const stack = [{ node: fragment, tag: "" }];
+        const tags = { b: "strong", i: "em", u: "u", strike: "s", quote: "blockquote",
+            code: "pre", pre: "pre", h1: "h3", h2: "h4", h3: "h5",
+            list: "ul", olist: "ol" };
+        const tokens = String(value || "").split(/(\[\/?[a-z0-9_*]+(?:=[^\]]*)?\])/gi);
+        for (const token of tokens) {
+            const parent = () => stack[stack.length - 1].node;
+            const match = token.match(/^\[(\/)?([a-z0-9_*]+)(?:=[^\]]*)?\]$/i);
+            if (!match) { parent().appendChild(document.createTextNode(token)); continue; }
+            const closing = !!match[1], tag = match[2].toLowerCase();
+            if (closing) {
+                for (let i = stack.length - 1; i > 0; i--) {
+                    if (stack[i].tag === tag) { stack.length = i; break; }
+                    if (stack[i].tag === "spoiler") break;
+                }
+                continue;
+            }
+            if (stack.length >= 64) {
+                parent().appendChild(document.createTextNode(token));
+                continue;
+            }
+            if (tag === "spoiler") {
+                const details = document.createElement("details");
+                details.className = "uw85-spoiler";
+                const summary = document.createElement("summary");
+                summary.textContent = "Reveal spoiler";
+                details.appendChild(summary);
+                parent().appendChild(details);
+                const body = document.createElement("div");
+                details.appendChild(body);
+                stack.push({node: body, tag});
+            } else if (tag === "*") {
+                if (stack[stack.length - 1].tag === "*") stack.pop();
+                const li = document.createElement("li");
+                parent().appendChild(li);
+                stack.push({ node: li, tag });
+            } else if (tags[tag]) {
+                const el = document.createElement(tags[tag]);
+                parent().appendChild(el);
+                stack.push({node: el, tag});
+            }
+            // Unsupported URL/image/table wrappers are omitted; their text remains.
         }
-
-        html = html
-            .replace(/\[(?:list|olist)\]/gi, "\n")
-            .replace(/\[\/(?:list|olist)\]/gi, "\n")
-            .replace(/\[\*\]/g, "\n• ")
-            .replace(/\[url(?:=[^\]]*)?\]/gi, "")
-            .replace(/\[\/url\]/gi, "")
-            .replace(/\[img(?:=[^\]]*)?\]/gi, "")
-            .replace(/\[\/img\]/gi, "")
-            .replace(/\[(?:table|tr|td|th)(?:=[^\]]*)?\]/gi, " ")
-            .replace(/\[\/(?:table|tr|td|th)\]/gi, " ")
-            .replace(/\[\/?[a-z0-9_]+(?:=[^\]]*)?\]/gi, "")
-            .replace(/\n{3,}/g, "\n\n");
-
-        return html;
+        return fragment;
     }
 
     function uw64SetExpandedGeometry(state, enabled) {
@@ -7317,7 +7411,7 @@
 
         const body = document.createElement("div");
         body.className = "uw64-inline-review-text";
-        body.innerHTML = uw64RenderReviewMarkup(review.review || "");
+        body.appendChild(uw85RenderReview(review.review));
 
         const actions = document.createElement("div");
         actions.className = "uw64-inline-review-actions";
@@ -7326,7 +7420,7 @@
         collapse.type = "button";
         collapse.className = "uw64-inline-review-collapse";
         collapse.textContent = "Collapse Review";
-        collapse.addEventListener("click", event => {
+        uw85Runtime.on(collapse, "click", event => {
             event.preventDefault();
             event.stopPropagation();
             uw64RestoreActiveExpansion();
@@ -7338,7 +7432,7 @@
             original.type = "button";
             original.className = "uw64-inline-review-original";
             original.textContent = "Open Original";
-            original.addEventListener("click", event => {
+            uw85Runtime.on(original, "click", event => {
                 event.preventDefault();
                 event.stopPropagation();
                 uw64ReviewBypassClicks.add(trigger);
@@ -7377,7 +7471,7 @@
         /* Keep the review readable even when it is very long. The module grows
            a little, then the text itself scrolls rather than escaping Steam's
            carousel geometry. */
-        requestAnimationFrame(() => {
+        uw85Runtime.frame(() => {
             if (!panel.isConnected) return;
             body.scrollTop = 0;
             panel.scrollIntoView({
@@ -7412,7 +7506,7 @@
         original.type = "button";
         original.className = "uw64-inline-review-original";
         original.textContent = "Open Original Review";
-        original.addEventListener("click", event => {
+        uw85Runtime.on(original, "click", event => {
             event.preventDefault();
             event.stopPropagation();
             uw64ReviewBypassClicks.add(trigger);
@@ -7490,6 +7584,7 @@
                 scope
             );
         } catch (error) {
+            if (!uw85Runtime.active || !loading.isConnected) return;
             uw64InlineReviewError(
                 loading,
                 trigger,
@@ -7502,7 +7597,7 @@
         if (uw64InlineReviewsInstalled) return;
         uw64InlineReviewsInstalled = true;
 
-        document.addEventListener(
+        uw85Runtime.on(document, 
             "click",
             event => {
                 const target = event.target instanceof Element
@@ -7534,7 +7629,7 @@
 
         if (!observer) {
             observer =
-                new MutationObserver(
+                uw85Runtime.observe(MutationObserver, 
                     records => {
                         /*
                           V71 cold-start gate: while Steam is still mounting the
@@ -7641,6 +7736,8 @@
             }
             scheduleFitAll();
             document.querySelectorAll(".uw56-native-feed-stage").forEach(host => {
+                const content = host.querySelector("#content_more");
+                if (!content || uw85FeedGeometry.get(content) === uw85GeometryKey(content)) return;
                 uw56ScheduleFeedLayout(host, 80);
                 uw58QueueMasonryCards(host, uw56FeedCards(host), 80);
             });
@@ -7649,9 +7746,9 @@
         scheduleFitModules([]);
     }
 
-    window.addEventListener("resize", () => {
-        clearTimeout(uw84ResizeTimer);
-        uw84ResizeTimer = window.setTimeout(uw84FinishResize, 180);
+    uw85Runtime.on(window, "resize", () => {
+        uw85Runtime.clearTimeout(uw84ResizeTimer);
+        uw84ResizeTimer = uw85Runtime.timeout(uw84FinishResize, 180);
     }, { passive: true });
 
     /*
@@ -7722,7 +7819,7 @@
         }
     }
 
-    window.addEventListener(
+    uw85Runtime.on(window, 
         "scroll",
         () => {
             if (!uw71BootReleased) {
@@ -7734,16 +7831,22 @@
             }
 
             uw82ScrollRAF =
-                requestAnimationFrame(uw82HandleScrollFrame);
+                uw85Runtime.frame(uw82HandleScrollFrame);
         },
         { passive: true }
     );
+
+    uw85Runtime.cleanup = () => {
+        uw79RemoveBootNotice();
+        uw64RestoreActiveExpansion();
+        document.documentElement.classList.remove(UW75_BOOTING);
+    };
 
     if (
         document.readyState ===
         "loading"
     ) {
-        document.addEventListener(
+        uw85Runtime.on(document, 
             "DOMContentLoaded",
             start,
             { once: true }

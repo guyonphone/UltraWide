@@ -1,5 +1,18 @@
 # Changelog
 
+## 85.0.0 — review fixes and performance hardening
+
+- Keep failed review requests retryable; commit pagination cursors only after successful responses.
+- Abort superseded app review requests and reject stale responses before changing results or cursor state.
+- Advance homepage review pagination even when a matching review is found.
+- Render both review views through the same DOM-only formatting allowlist, with native collapsed spoiler disclosures and keyboard focus styles.
+- Measure actual feed grid geometry before scheduling a full resize measurement; partial image batches cannot mark the whole feed current.
+- Merge review observer mutation batches into one pending animation frame.
+- Add scoped, per-document runtime ownership, duplicate-injection guards, and disposal of theme listeners, observers, frames, timers, and review requests.
+- Retain suspended runtimes for browser back/forward cache restoration.
+- Preserve the existing three-lane design and 4800 px homepage cap.
+- Validation: all three local regression suites and JavaScript syntax checks pass. Live Steam visual and performance verification is still required.
+
 ## 84.0.0 — performance revision
 
 - Debounce homepage and app-page resize work until 180 ms after the last event.

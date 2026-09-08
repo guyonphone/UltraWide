@@ -1361,3 +1361,25 @@ html.uw9-active #uw-open-full-reviews:hover {
         var(--uw-system-accent-dark) 95%
     ) !important;
 }
+
+/* V85: consistent review formatting and native keyboard-operable spoilers. */
+html.uw9-active .uw85-spoiler {
+    display: block;
+    margin: 8px 0;
+    padding: 8px 12px;
+    border: 1px solid rgba(103,193,245,.35);
+    border-radius: 4px;
+    background: rgba(0,0,0,.18);
+    white-space: normal;
+}
+html.uw9-active .uw85-spoiler > summary { cursor: pointer; color: #67c1f5; }
+html.uw9-active .uw85-spoiler > div { white-space: pre-wrap; margin-top: 8px; }
+html.uw9-active .uw85-spoiler:not([open]) > div { display: none !important; }
+html.uw9-active .uw85-spoiler > summary:focus-visible,
+html.uw9-active #uw-review-section button:focus-visible,
+html.uw9-active #uw-review-section a:focus-visible {
+    outline: 2px solid #67c1f5 !important;
+    outline-offset: 3px;
+}
+html.uw9-active .uw-review-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+html.uw9-active .uw-review-body blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid #67c1f5; }

@@ -1724,3 +1724,25 @@ html.uw25-home-active .uw64-bb-quote {
 html.uw-home-booting:not(.uw-home-native-ready):not(:has(#uw-home-cold-start-notice)) body::before {
     border-color: color-mix(in srgb, var(--SystemAccentColor, #67c1f5) 30%, transparent) !important;
 }
+
+/* V85: consistent review formatting and native keyboard-operable spoilers. */
+html.uw25-home-active .uw85-spoiler {
+    display: block;
+    margin: 8px 0;
+    padding: 8px 12px;
+    border: 1px solid rgba(103,193,245,.35);
+    border-radius: 4px;
+    background: rgba(0,0,0,.18);
+    white-space: normal;
+}
+html.uw25-home-active .uw85-spoiler > summary { cursor: pointer; color: #67c1f5; }
+html.uw25-home-active .uw85-spoiler > div { white-space: pre-wrap; margin-top: 8px; }
+html.uw25-home-active .uw85-spoiler:not([open]) > div { display: none !important; }
+html.uw25-home-active .uw85-spoiler > summary:focus-visible,
+html.uw25-home-active .uw64-inline-review button:focus-visible,
+html.uw25-home-active .uw64-inline-review a:focus-visible {
+    outline: 2px solid #67c1f5 !important;
+    outline-offset: 3px;
+}
+html.uw25-home-active .uw64-inline-review-text pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+html.uw25-home-active .uw64-inline-review-text blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid #67c1f5; }
