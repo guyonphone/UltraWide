@@ -1,5 +1,18 @@
 # Changelog
 
+## 84.0.0 — performance revision
+
+- Debounce homepage and app-page resize work until 180 ms after the last event.
+- Remove per-resize-event full-feed timers and routine homepage rescans/reflows.
+- Batch homepage module width reads, style writes, height reads, and slot-height writes.
+- Retain dirty module fits during resizing; skip feed remeasurement on height-only changes.
+- Update app-page dimensions without rerouting sections unless the activation breakpoint is crossed or native content changed.
+- Pause the broad app observer during synchronous theme DOM changes; continue observing native asynchronous updates.
+- Refresh pinned review geometry after app-page resizing.
+- Skip homepage scrollHeight reads when the native feed is already active.
+- CSS, homepage width cap, purchase routing, and review features are unchanged.
+- Validation: JavaScript syntax and deterministic regression tests; real Steam performance and visual verification remain pending.
+
 ## 81.0.0
 
 - Fixed Steam review histogram bars becoming visually hidden after collapsing and re-expanding the graph.

@@ -61,6 +61,10 @@
 
     let raf = 0;
     let observer = null;
+    let uw84ResizeTimer = 0;
+    let uw84StructureDirty = false;
+    let uw84LastWidth = window.innerWidth;
+    let uw84LastHeight = window.innerHeight;
 
     /*
       V73 COLD-START STATUS NOTICE
@@ -2847,6 +2851,22 @@
        All mutations are funneled through this single RAF-coalesced pass.
        ===================================================================== */
 
+    function uw84ApplyObserved() {
+        raf = 0;
+        if (uw84ResizeTimer) {
+            uw84StructureDirty = true;
+            return;
+        }
+        if (observer) observer.disconnect();
+        try {
+            apply();
+        } finally {
+            if (observer && isUltraWideAppPage()) {
+                observer.observe(document.documentElement, { childList: true, subtree: true });
+            }
+        }
+    }
+
     function apply() {
         raf = 0;
 
@@ -3069,15 +3089,41 @@
             return;
         }
 
-        if (raf) cancelAnimationFrame(raf);
-        raf = requestAnimationFrame(apply);
+        if (uw84ResizeTimer) {
+            uw84StructureDirty = true;
+            return;
+        }
+        if (raf) return;
+        raf = requestAnimationFrame(uw84ApplyObserved);
     }
 
-    window.addEventListener(
-        "resize",
-        schedule,
-        { passive: true }
-    );
+    function uw84FinishResize() {
+        uw84ResizeTimer = 0;
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        const crossedBreakpoint = (width < MIN_WIDTH) !== (uw84LastWidth < MIN_WIDTH);
+        const changed = width !== uw84LastWidth || height !== uw84LastHeight;
+        uw84LastWidth = width;
+        uw84LastHeight = height;
+        const hero = document.querySelector("#game_highlights");
+        const needsStructure = uw84StructureDirty || crossedBreakpoint ||
+            !hero?.classList.contains(SHELL);
+        uw84StructureDirty = false;
+        if (!isUltraWideAppPage() || needsStructure) {
+            schedule();
+        } else if (changed && width >= MIN_WIDTH) {
+            // Sizing alone does not require rediscovering/reparenting sections.
+            calculateWidths(hero);
+            const root = findReviewRoot();
+            const viewport = document.getElementById("uw-review-viewport");
+            if (root && viewport) syncStickyReviewHeader(root, viewport);
+        }
+    }
+
+    window.addEventListener("resize", () => {
+        clearTimeout(uw84ResizeTimer);
+        uw84ResizeTimer = window.setTimeout(uw84FinishResize, 180);
+    }, { passive: true });
 
     function start() {
         if (!isUltraWideAppPage()) return;

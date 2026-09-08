@@ -5,9 +5,8 @@
        ULTRAWIDE — MAIN STEAM STORE HOMEPAGE
        =====================================================================
 
-       IMPORTANT: This is the frozen/stable homepage layout implementation.
-       V71 changes only cold-start activation timing; the validated routing,
-       balancing, and visual layout algorithms are otherwise unchanged.
+       V84 performance revision: settled resize scheduling and batched fitting.
+       Module routing, lane assignments, and CSS remain unchanged.
 
        Major responsibilities:
          - discover Steam homepage modules;
@@ -1624,6 +1623,8 @@
         if (uw46CalendarCaptured) {
             return;
         }
+
+        if (document.querySelector(".uw56-native-feed-stage")) return;
 
         const remaining =
             document.documentElement.scrollHeight -
@@ -4650,253 +4651,97 @@
         return slot;
     }
 
-    function fitOneModule(module) {
-        if (
-            !module ||
-            !module.isConnected
-        ) {
-            return;
-        }
-
-        const slot =
-            moduleSlots.get(module);
-
-        if (
-            !slot ||
-            !slot.isConnected
-        ) {
-            return;
-        }
-
-        /*
-          V28: the full Releases / Top Sellers module was being shrunk to a
-          postage stamp because its internal detail preview contributes to
-          scrollWidth. Never apply generic transform fitting to it.
-        */
-        if (
-            module.classList.contains(
-                "uw25-releases-module"
-            ) ||
-            module.classList.contains(
-                "uw32-genre-module"
-            ) ||
-            module.classList.contains(
-                "uw32-protected-module"
-            )
-        ) {
-            slot.classList.remove(
-                "uw27-fitted"
-            );
-
-            slot.style.removeProperty(
-                "height"
-            );
-
-            module.style.removeProperty(
-                "width"
-            );
-
-            module.style.removeProperty(
-                "transform"
-            );
-
-            module.style.removeProperty(
-                "position"
-            );
-
-            module.style.removeProperty(
-                "top"
-            );
-
-            module.style.removeProperty(
-                "left"
-            );
-
-            return;
-        }
-
-        const targetWidth =
-            Math.max(
-                1,
-                slot.clientWidth
-            );
-
-        /*
-          If already fitted, keep the native width stored on the module.
-          Otherwise measure horizontal overflow in its current lane.
-        */
-        let naturalWidth =
-            parseFloat(
-                module.dataset
-                    .uw27NaturalWidth || "0"
-            );
-
-        if (!naturalWidth) {
-            const original =
-                parseFloat(
-                    module.dataset
-                        .uw27OriginalWidth || "0"
-                );
-
-            naturalWidth =
-                Math.max(
-                    original,
-                    module.scrollWidth || 0,
-                    module.offsetWidth || 0
-                );
-        }
-
-        /*
-          Only scale genuinely overflowing modules. A 3% tolerance prevents
-          tiny shadows/controls from causing needless scaling.
-        */
-        const needsFit =
-            naturalWidth >
-            targetWidth * 1.12;
-
-        if (!needsFit) {
-            slot.classList.remove(
-                "uw27-fitted"
-            );
-
-            slot.style.removeProperty(
-                "height"
-            );
-
-            module.style.removeProperty(
-                "width"
-            );
-
-            module.style.removeProperty(
-                "transform"
-            );
-
-            module.style.removeProperty(
-                "position"
-            );
-
-            module.style.removeProperty(
-                "top"
-            );
-
-            module.style.removeProperty(
-                "left"
-            );
-
-            return;
-        }
-
-        module.dataset.uw27NaturalWidth =
-            String(naturalWidth);
-
-        /*
-          Preserve Steam's native internal layout, then scale the complete
-          interactive module to fit the lane.
-        */
-        module.style.setProperty(
-            "width",
-            `${naturalWidth}px`,
-            "important"
-        );
-
-        const scale =
-            Math.min(
-                1,
-                targetWidth /
-                naturalWidth
-            );
-
-        module.style.setProperty(
-            "transform",
-            `scale(${scale})`,
-            "important"
-        );
-
-        slot.classList.add(
-            "uw27-fitted"
-        );
-
-        /*
-          Transforms do not change normal layout height. offsetHeight is the
-          unscaled/native height, which is what we need here.
-        */
-        const naturalHeight =
-            Math.max(
-                1,
-                module.offsetHeight ||
-                module.scrollHeight ||
-                module.getBoundingClientRect()
-                    .height
-            );
-
-        slot.style.setProperty(
-            "height",
-            `${Math.ceil(
-                naturalHeight * scale
-            )}px`
-        );
-    }
-
-    function fitDirtyModules() {
-        dirtyFitRAF = 0;
-
-        if (fitting || !dirtyFitModules.size) return;
-
-        const pending = Array.from(dirtyFitModules);
-        dirtyFitModules.clear();
-
+    /* V84: read all widths, write fitting styles, read all heights, then
+       write slot heights. Avoid forcing layout separately for every module. */
+    function fitModuleBatch(modules) {
+        if (fitting) return;
         fitting = true;
-
         try {
-            for (const module of pending) {
-                if (
-                    module &&
-                    module.isConnected &&
-                    module.classList?.contains("uw25-home-module")
-                ) {
-                    fitOneModule(module);
+            const plans = [];
+            for (const module of modules) {
+                if (!module?.isConnected) continue;
+                const slot = moduleSlots.get(module);
+                if (!slot?.isConnected) continue;
+                const protectedModule = module.matches(
+                    ".uw25-releases-module, .uw32-genre-module, .uw32-protected-module"
+                );
+                if (protectedModule) {
+                    plans.push({ module, slot, needsFit: false });
+                    continue;
                 }
+                const targetWidth = Math.max(1, slot.clientWidth);
+                const naturalWidth = parseFloat(module.dataset.uw27NaturalWidth || "0") ||
+                    Math.max(parseFloat(module.dataset.uw27OriginalWidth || "0"),
+                        module.scrollWidth || 0, module.offsetWidth || 0);
+                plans.push({ module, slot, naturalWidth,
+                    needsFit: naturalWidth > targetWidth * 1.12,
+                    scale: Math.min(1, targetWidth / Math.max(1, naturalWidth)) });
+            }
+            const setStyle = (style, property, value, priority = "") => {
+                if (style.getPropertyValue(property) !== value ||
+                    style.getPropertyPriority(property) !== priority) {
+                    style.setProperty(property, value, priority);
+                }
+            };
+            for (const plan of plans) {
+                const { module, slot, needsFit, naturalWidth, scale } = plan;
+                if (!needsFit) {
+                    if (slot.classList.contains("uw27-fitted")) slot.classList.remove("uw27-fitted");
+                    slot.style.removeProperty("height");
+                    for (const prop of ["width", "transform", "position", "top", "left"]) {
+                        module.style.removeProperty(prop);
+                    }
+                    continue;
+                }
+                if (module.dataset.uw27NaturalWidth !== String(naturalWidth)) {
+                    module.dataset.uw27NaturalWidth = String(naturalWidth);
+                }
+                setStyle(module.style, "width", `${naturalWidth}px`, "important");
+                setStyle(module.style, "transform", `scale(${scale})`, "important");
+                if (!slot.classList.contains("uw27-fitted")) slot.classList.add("uw27-fitted");
+            }
+            for (const plan of plans) {
+                if (!plan.needsFit) continue;
+                const module = plan.module;
+                const height = Math.max(1, module.offsetHeight || module.scrollHeight ||
+                    module.getBoundingClientRect().height);
+                plan.height = `${Math.ceil(height * plan.scale)}px`;
+            }
+            for (const plan of plans) {
+                if (plan.needsFit) setStyle(plan.slot.style, "height", plan.height);
             }
         } finally {
             fitting = false;
         }
     }
 
+    function fitDirtyModules() {
+        dirtyFitRAF = 0;
+        // Keep dirty entries until the resize quiet period finishes.
+        if (uw84ResizeTimer || fitting || !dirtyFitModules.size) return;
+        const pending = Array.from(dirtyFitModules);
+        dirtyFitModules.clear();
+        fitModuleBatch(pending.filter(module =>
+            module?.classList?.contains("uw25-home-module")));
+    }
+
     function scheduleFitModules(modules) {
         for (const module of modules || []) {
             if (module) dirtyFitModules.add(module);
         }
-
-        if (dirtyFitRAF || !dirtyFitModules.size) return;
-
+        if (uw84ResizeTimer || dirtyFitRAF || !dirtyFitModules.size) return;
         dirtyFitRAF = requestAnimationFrame(fitDirtyModules);
     }
 
     function fitAllModules() {
         fitRAF = 0;
-
-        if (fitting) return;
-
-        fitting = true;
-
-        try {
-            document.querySelectorAll(
-                ".uw27-module-slot > .uw25-home-module"
-            ).forEach(module => {
-                fitOneModule(module);
-            });
-        } finally {
-            fitting = false;
-        }
+        scheduleFitModules(document.querySelectorAll(
+            ".uw27-module-slot > .uw25-home-module"));
     }
 
     function scheduleFitAll() {
         if (fitRAF) return;
-
-        fitRAF =
-            requestAnimationFrame(
-                fitAllModules
-            );
+        fitRAF = requestAnimationFrame(fitAllModules);
     }
 
     function uw51StructuralFeedHost(el) {
@@ -7774,38 +7619,40 @@
         uw71ScheduleBootCheck(0);
     }
 
-    window.addEventListener(
-        "resize",
-        () => {
-            if (!uw71BootReleased) {
-                uw71ScheduleBootCheck(30);
-                return;
+    /* V84: one trailing resize job, never one feed timer per event.
+       CSS responds during dragging; expensive measurements settle afterwards. */
+    let uw84ResizeTimer = 0;
+    let uw84LastWidth = window.innerWidth;
+
+    function uw84FinishResize() {
+        uw84ResizeTimer = 0;
+        if (!uw71BootReleased) {
+            uw71ScheduleBootCheck(30);
+            return;
+        }
+        const widthChanged = window.innerWidth !== uw84LastWidth;
+        uw84LastWidth = window.innerWidth;
+        if (widthChanged) {
+            // Existing modules keep their lanes. New content is still discovered
+            // by the mutation observer; resizing is not a structural change.
+            if (!uw53TopLayoutReady()) {
+                scheduleScan();
+                scheduleDeepSweep();
             }
-
-            scheduleScan();
-            scheduleDeepSweep();
             scheduleFitAll();
-            scheduleReflow();
-            document.querySelectorAll(".uw56-native-feed-stage")
-                .forEach(host => {
-                    uw56ScheduleFeedLayout(host, 80);
+            document.querySelectorAll(".uw56-native-feed-stage").forEach(host => {
+                uw56ScheduleFeedLayout(host, 80);
+                uw58QueueMasonryCards(host, uw56FeedCards(host), 80);
+            });
+        }
+        // Image/carousel changes that arrived during the drag must not be lost.
+        scheduleFitModules([]);
+    }
 
-                    /*
-                      Width changes are rare and can change every card's height,
-                      so this is the one case where V58 intentionally remeasures
-                      the full native feed.
-                    */
-                    window.setTimeout(() => {
-                        uw58QueueMasonryCards(
-                            host,
-                            uw56FeedCards(host),
-                            40
-                        );
-                    }, 140);
-                });
-        },
-        { passive: true }
-    );
+    window.addEventListener("resize", () => {
+        clearTimeout(uw84ResizeTimer);
+        uw84ResizeTimer = window.setTimeout(uw84FinishResize, 180);
+    }, { passive: true });
 
     /*
       Steam's long recommendation feed is progressively revealed/appended
