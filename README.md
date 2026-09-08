@@ -1,4 +1,3 @@
-````markdown
 # UltraWide for Steam
 
 Got a 4K or ultrawide monitor? Tired of Steam looking like it was made for a phone? Me too.
@@ -77,7 +76,7 @@ On a normal Windows Steam installation, that is:
 
 ```text
 C:\Program Files (x86)\Steam\millennium\themes\UltraWide
-````
+```
 
 Then enable **UltraWide** through Millennium and reload Steam.
 
@@ -87,10 +86,10 @@ UltraWide currently concentrates on the main Store experience.
 
 Some parts of Steam will still look completely normal, including:
 
-* Many Store category and discovery pages
-* Some special Store pages
-* Steam Community pages
-* Other less commonly used Steam pages
+- Many Store category and discovery pages
+- Some special Store pages
+- Steam Community pages
+- Other less commonly used Steam pages
 
 That's intentional.
 
@@ -98,9 +97,9 @@ Steam has a huge number of different page layouts, and I'd rather add support fo
 
 ## Requirements
 
-* [Millennium](https://steambrew.app/)
-* Steam desktop client
-* An ultrawide or high-resolution display is recommended
+- [Millennium](https://steambrew.app/)
+- Steam desktop client
+- An ultrawide or high-resolution display is recommended
 
 UltraWide is designed to scale with the space available, so there is no single required resolution.
 
@@ -114,8 +113,8 @@ Very occasionally, the Steam Store may appear as a black page the first time Ult
 
 If that happens:
 
-* Switch to your **Library** and then back to the **Store**, or
-* Wait a few seconds and let the Store finish loading.
+- Switch to your **Library** and then back to the **Store**, or
+- Wait a few seconds and let the Store finish loading.
 
 Once the Store has loaded normally, it should generally continue working normally.
 
@@ -140,8 +139,3 @@ UltraWide/
 ```
 
 The CSS files handle the appearance of the Store, while the JavaScript files handle the additional page behavior.
-
-```
-
-If you want, I can also tighten this one more pass so it reads more like a polished GitHub project page and less like documentation.
-```
