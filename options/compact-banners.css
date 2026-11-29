@@ -1,0 +1,26 @@
+/* Keep the native promotion link, full desktop artwork and video aligned. */
+@media (min-width: 1901px) {
+    html.uw-home .home_page_body_ctn {
+        --uw-promo-height: clamp(140px, 16vh, 220px);
+    }
+    html.uw-home .home_page_takeover_link .home_page_takeover_sizer,
+    html.uw-home .static_takeover_ctn > .page_background_holder {
+        height: var(--uw-promo-height);
+    }
+    html.uw-home .static_takeover_ctn > .page_background_holder {
+        background-size: auto 100%, 100% 100%;
+    }
+    html.uw-home #takeover_videos,
+    html.uw-home .home_page_body_ctn > .store_bg_overlay {
+        max-height: var(--uw-promo-height);
+    }
+    html.uw-home #takeover_videos .fullscreen-bg__video {
+        height: var(--uw-promo-height);
+        max-width: 100%;
+        object-fit: contain;
+    }
+    html.uw-home .home_page_body_ctn > .main_content_ctn > #home_takeunder_ctn {
+        max-width: 880px;
+        padding-block: 6px;
+    }
+}

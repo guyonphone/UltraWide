@@ -1,8 +1,8 @@
 {
   "name": "UltraWide",
   "author": "guyonphone",
-  "description": "An ultrawide-focused Steam Store redesign with a three-lane homepage, expanded app pages, deterministic purchase placement, a React-safe in-page customer review browser with pinned controls, mouse gutters, natural page scroll chaining, paint-safe toggleable review graphs, strict app/home runtime isolation, and early cold-start loading feedback.",
-  "version": "85.0.0",
+  "description": "A responsive Steam Store with compact recommendation shelves, optional four-column browsing, seasonal banner sizing and expanded game pages.",
+  "version": "87.0.0",
   "header_image": "https://raw.githubusercontent.com/guyonphone/UltraWide/main/assets/screenshots/homepage.png",
   "splash_image": "https://raw.githubusercontent.com/guyonphone/UltraWide/main/assets/screenshots/app-page.png",
   "github": {
@@ -16,9 +16,59 @@
       "TargetJs": "webkit.js"
     },
     {
-      "MatchRegexString": "^https://store\\.steampowered\\.com/(?:\\?.*)?$",
+      "MatchRegexString": "^https://store\\.steampowered\\.com/(?:[?#].*)?$",
       "TargetCss": "home.css",
       "TargetJs": "home.js"
     }
-  ]
+  ],
+  "Conditions": {
+    "Four-column recommendations": {
+      "tab": "Store homepage",
+      "description": "Use four columns in the recommendation feed when the Store window is at least 4200 CSS pixels wide.",
+      "default": "yes",
+      "values": {
+        "yes": {
+          "TargetCss": {
+            "affects": [
+              "^https://store\\.steampowered\\.com/(?:[?#].*)?$"
+            ],
+            "src": "options/four-columns.css"
+          }
+        },
+        "no": {}
+      }
+    },
+    "Compact seasonal banners": {
+      "tab": "Store homepage",
+      "description": "Reduce the height of seasonal promotions on wide Store windows.",
+      "default": "yes",
+      "values": {
+        "yes": {
+          "TargetCss": {
+            "affects": [
+              "^https://store\\.steampowered\\.com/(?:[?#].*)?$"
+            ],
+            "src": "options/compact-banners.css"
+          }
+        },
+        "no": {}
+      }
+    },
+    "Measure recommendation loading": {
+      "tab": "Store homepage",
+      "description": "Show a local feed timing panel and save a report for batches 5, 25 and 50. Enable before starting a signed-in session.",
+      "default": "no",
+      "values": {
+        "yes": {
+          "TargetJs": {
+            "affects": [
+              "^https://store\\.steampowered\\.com/(?:[?#].*)?$"
+            ],
+            "src": "options/feed-timing.js"
+          }
+        },
+        "no": {}
+      }
+    }
+  }
 }

@@ -31,7 +31,9 @@ Support for more pages may be added over time.
 
 - A wider Steam Store designed for ultrawide and high-resolution displays.
 - Dynamic layouts that adapt to different window sizes and resolutions.
-- Three columns of content on the Store homepage when enough space is available.
+- Two homepage columns from 1901 CSS pixels and three from 3001. The recommendation feed can use a fourth column from 4200 CSS pixels.
+- Recommendations load as you scroll. Related strips share a tile, and artwork has reserved space while it downloads.
+- Back returns you to the selected game in a cached feed, including after resizing the window.
 - Larger and more spacious individual game pages.
 - Purchase options kept neatly together on the right side of game pages.
 - Customer reviews displayed directly on the game page instead of being squeezed into a small section.
@@ -105,6 +107,20 @@ UltraWide is designed to scale with the space available, so there is no single r
 
 It is most useful on displays where the normal Steam Store leaves a lot of unused space.
 
+## Homepage settings
+
+Open UltraWide’s theme settings in Millennium and select **Store homepage**.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Four-column recommendations | On | Adds a fourth feed column at 4200 CSS pixels. Upper shelves keep their existing layout. |
+| Compact seasonal banners | On | Shortens the seasonal banner and reduces the size of the promotion beneath Featured on wide windows. |
+| Measure recommendation loading | Off | Adds a timing panel. Enable before opening the signed-in homepage. Scroll normally, open **Timings** to see the samples, or select **Save report** to export local JSON. |
+
+The report samples new batches 5, 25 and 50. The panel finishes early if Steam runs out of recommendations. Cached batches do not count as new requests. The report contains timing and viewport measurements. The theme sends nothing to a server.
+
+The breakpoints use the Store window’s width in CSS pixels. Display scaling and Steam zoom affect how many columns fit.
+
 ## Troubleshooting
 
 ### Store is black when first loading
@@ -129,6 +145,7 @@ UltraWide/
 ├── skin.json
 ├── home.css
 ├── home.js
+├── options/
 ├── webkit.css
 ├── webkit.js
 ├── README.md

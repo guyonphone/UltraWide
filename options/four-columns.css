@@ -1,0 +1,3 @@
+@media (min-width: 4200px) {
+    html.uw-home .home_ctn > #content_more { --uw-columns: 4; }
+}

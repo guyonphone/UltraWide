@@ -1,5 +1,29 @@
 # Changelog
 
+## 87.0.0 — Tighter Store homepage spacing
+
+- Stack related two-game and four-game tag shelves in one feed tile, reduce gutters, and let Community and Creator shelves use available columns.
+- Reserve space for game artwork while it downloads so new batches hold their position.
+- Add optional four-column recommendations at widths of 4200 CSS pixels and up, and optional compact seasonal promotions. Both settings default to on.
+- Restore the clicked game when returning to a cached feed after a window resize. Manual input cancels the position correction.
+- Add an optional local loading-time report for batches 5, 25 and 50. Timing is off by default.
+
+## 86.0.2 — Recommendation message alignment
+
+- Center the end-of-recommendations message and its random-game link above the footer.
+
+## 86.0.1 — Personal Calendar width
+
+- Give the Personal Calendar the full width of the first homepage column from its initial placeholder through carousel load and window resize.
+
+## 86.0.0 — Store homepage and infinite scroll
+
+- Lay out the upper Store shelves in their native containers. Only shelves that change size receive a new row span.
+- Present the native recommendation batches in wrapping columns as Steam appends them. Preserve native visibility, links, filters, and load markers.
+- Place the footer after the feed using normal layout. Exclude the footer and loading messages from scroll anchoring so an append does not pull the reader to the new bottom.
+- Refresh Steam’s cached scroll threshold when viewport changes or page contraction would strand the next batch.
+- Recognize homepage URLs with a tab fragment and release homepage styling on same-document navigation.
+
 ## 85.0.0 — review fixes and performance hardening
 
 - Keep failed review requests retryable; commit pagination cursors only after successful responses.
