@@ -21,6 +21,8 @@ The Store homepage expands to make better use of the space available, while game
 
 The layout adjusts dynamically as the Steam window changes size, so it can work across a range of ultrawide, 4K, and other high-resolution setups.
 
+Homepage shelves and their immediate native wrappers use the width of their assigned column, including wrappers used during seasonal sales. Empty account sections release their reserved space and expand again when Steam inserts game capsules.
+
 The Steam Library already works pretty well on larger displays, so UltraWide intentionally leaves it alone.
 
 Not every Steam page has been redesigned yet. Category pages, discovery pages, Community pages, and some other parts of Steam will still use their normal layout.

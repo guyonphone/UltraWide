@@ -1,5 +1,19 @@
 # Changelog
 
+## 87.1.1 — Empty account shelf spacing
+
+- Remove the account shelf’s reserved minimum height and vertical padding while it contains no game capsules. An empty wishlist/DLC response can otherwise leave a large invisible block in the packed homepage.
+- Restore normal native sizing automatically when Steam inserts sale or store capsules. The existing ResizeObserver repacks the shelves.
+- Keep native hidden states and narrow-window layout intact.
+- Verified at six window widths; user confirmed the installed Steam-client layout and continued recommendation scrolling work.
+
+## 87.1.0 — Adaptable homepage shelves
+
+- Give every upper homepage grid item a definite column width, including native wrappers without `home_pagecontent_ctn`. Size their immediate content wrapper from the same column so carousel modules cannot shrink to a narrow strip.
+- Use fixed four-pixel packing rows to match the existing measured shelf spans.
+- Center the native no-recommendations, exhausted-feed, loading and sign-in messages and their links under the homepage canvas.
+- Retain Steam’s recommendation requests, filters, loading locks and terminal states. A recommendation failure that also occurs with the theme disabled remains a Steam-side issue.
+
 ## 87.0.0 — Tighter Store homepage spacing
 
 - Stack related two-game and four-game tag shelves in one feed tile, reduce gutters, and let Community and Creator shelves use available columns.

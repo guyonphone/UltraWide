@@ -30,7 +30,16 @@ html.uw-home .home_ctn > :is(#content_loading, #content_none, #content_out, #con
     overflow-anchor: none;
 }
 
-html.uw-home #content_out > .home_page_content {
+html.uw-home .home_ctn > :is(#content_none, #content_out, #content_loading, #content_login) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    margin-inline: auto;
+}
+html.uw-home .home_ctn > :is(#content_none, #content_out, #content_loading, #content_login) > .home_page_content {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
     text-align: center;
 }
 
@@ -58,13 +67,20 @@ html.uw-home #content_out > .home_page_content {
     }
     /* Normal rows until the first ResizeObserver delivery. Only this bounded
        set of upper shelves uses spans. The growing feed never uses them. */
-    html.uw-home .main_content_ctn.uw-packed { grid-auto-rows: minmax(4px, auto); }
+    html.uw-home .main_content_ctn.uw-packed { grid-auto-rows: 4px; }
     html.uw-home .main_content_ctn.uw-packed > * {
         grid-row-end: span var(--uw-shelf-rows, 80);
     }
     html.uw-home .main_content_ctn > * {
+        /* Size the slot, including wrappers without .home_pagecontent_ctn.
+           Auto margins plus Steam's inline-size containment otherwise make
+           an unfamiliar module collapse to its padding/min-content width. */
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 100%;
         min-width: 0;
         margin-block: 0;
+        margin-inline: 0;
     }
     html.uw-home .main_content_ctn > :is(.home_pagecontent_ctn, .home_tab_section, .home_ctn) {
         width: 100%;
@@ -72,9 +88,28 @@ html.uw-home #content_out > .home_page_content {
         margin-inline: 0;
         box-sizing: border-box;
     }
+    /* A native full-bleed wrapper can contain the actual shelf. Size that
+       inner content box from its column too, without widening carousel
+       slides or the decorative background layers beside it. */
+    html.uw-home .main_content_ctn > :not(.home_pagecontent_ctn) > .home_pagecontent_ctn {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        margin-inline: 0;
+        padding-inline: clamp(16px, 1vw, 40px);
+    }
     html.uw-home .main_content_ctn > .home_pagecontent_ctn,
     html.uw-home #home_tab_section_autoload .home_tab_bg_ctn > .home_pagecontent_ctn {
         padding-inline: clamp(16px, 1vw, 40px);
+    }
+    /* Steam reserves 456px for this account shelf before filling it. An
+       empty response can leave that invisible reservation between real
+       shelves. Reclaim it only while no game capsules have been mounted;
+       native content immediately restores the shelf's normal sizing. */
+    html.uw-home .main_content_ctn > #home_accountblocks_section:not(:has(.sale_capsule, .store_capsule)) {
+        min-height: 0 !important;
+        padding-block: 0;
     }
     html.uw-home .main_content_ctn > :is(#home_maincap_v7, #home_takeunder_ctn) {
         grid-column: 1 / -1;

@@ -1,8 +1,8 @@
 {
   "name": "UltraWide",
   "author": "guyonphone",
-  "description": "A responsive Steam Store with compact recommendation shelves, optional four-column browsing, seasonal banner sizing and expanded game pages.",
-  "version": "87.0.0",
+  "description": "A responsive Steam Store with adaptable homepage shelves, optional four-column browsing, seasonal banner sizing and expanded game pages.",
+  "version": "87.1.1",
   "header_image": "https://raw.githubusercontent.com/guyonphone/UltraWide/main/assets/screenshots/homepage.png",
   "splash_image": "https://raw.githubusercontent.com/guyonphone/UltraWide/main/assets/screenshots/app-page.png",
   "github": {

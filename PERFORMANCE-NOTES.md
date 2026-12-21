@@ -1,3 +1,29 @@
+# UltraWide 87.1.1 verification
+
+Replayed the captured Winter Sale DOM and native styles with representative populated shelves and an empty account section retaining Steam’s inline 456px minimum height. This isolates the empty-placeholder layout case; it does not capture the user’s live account state.
+
+- Checked 1900, 1901, 2400, 3001, 5120 and 7680 CSS-pixel widths.
+- On wide layouts, the empty account section shrinks from 456px to zero height. Inserting a sale or store capsule restores native sizing; removing it reclaims the space again.
+- Clearing the native inline minimum after insertion lets the shelf follow its actual content height. Native display:none stays respected in both populated and empty states.
+- The 1900px layout retains Steam’s original placeholder behavior.
+- No shelf overlaps, horizontal overflow or JavaScript errors occurred in the tested states.
+- In the representative 5120px replay, Under $10 moved upward by 328px after repacking. The exact movement depends on the account’s other shelves.
+- Homepage JavaScript, individual-app files and theme options are unchanged from 87.1.0.
+- The user verified the installed 87.1.1 theme in the signed-in Steam desktop client and confirmed the layout and continued recommendation scrolling work. No new recommendation-fetching or infinite-scroll code was added.
+
+# UltraWide 87.1.0 verification
+
+The current Winter Sale homepage HTML and native styles were replayed locally in Chromium 158 with the uploaded 87.0.0 homepage script. Valve’s scripts were disabled and artwork used representative placeholders, so this checks layout rather than account-specific recommendations or live carousel interactions.
+
+- Reproduced the original Top New Releases collapse: at 5120 CSS pixels, the outer and inner module were only 100 pixels wide on a 4800-pixel homepage canvas.
+- The patched outer and inner module fill their 1588-pixel column at the same viewport width.
+- Checked 1900, 1901, 2400, 3001, 5120 and 7680 CSS-pixel window widths: no overlapping visible direct shelves, horizontal overflow or JavaScript errors.
+- The native no-recommendations message uses centered text; its wrapper center is within 0.008 pixels of the viewport center at each checked width.
+- The homepage JavaScript and both individual-app page files are byte-for-byte unchanged. Recommendation requests, feed visibility, native loading locks and filters retain their existing behavior.
+- The user confirmed the recommendation stop also occurs with UltraWide disabled. This patch improves layout; it does not claim to resolve Steam’s empty/error response.
+
+Final visual and carousel-interaction verification in the signed-in Steam desktop client remains necessary. Shared wrapper handling improves adaptation across the regular and seasonal homepage structures; wholly different future markup may need additional support.
+
 # UltraWide 87 performance and verification
 
 ## Card spacing and loading stability
