@@ -162,4 +162,4 @@ The CSS files handle the appearance of the Store, while the JavaScript files han
 ## Contributors
 
 - **guyonphone** — Creator and maintainer.
-- **OpenAI Codex** — AI-assisted development, troubleshooting, and testing.
+- **[OpenAI Codex](https://github.com/codex)** — AI-assisted development, troubleshooting, and testing.
