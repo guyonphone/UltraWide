@@ -158,3 +158,8 @@ UltraWide/
 ```
 
 The CSS files handle the appearance of the Store, while the JavaScript files handle the additional page behavior.
+
+## Contributors
+
+- **guyonphone** — Creator and maintainer.
+- **OpenAI Codex** — AI-assisted development, troubleshooting, and testing.
